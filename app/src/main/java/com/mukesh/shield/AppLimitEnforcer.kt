@@ -16,12 +16,33 @@ object AppLimitEnforcer {
     private const val CHANNEL_ID = "shield_app_limits"
 
     fun checkAll(context: Context) {
+        // Doesn't need usage-access permission at all - just "is this installed," so it runs
+        // even if that permission was never granted.
+        enforceBannedPackages(context)
+
         if (!UsageTracker.hasUsageAccess(context)) return
         val limits = AppLimitsStore.getLimits(context)
         val schedules = AppScheduleStore.getSchedules(context)
         for (packageName in limits.keys + schedules.keys) {
             checkOne(context, packageName, limits[packageName], schedules[packageName])
         }
+    }
+
+    private fun enforceBannedPackages(context: Context) {
+        for (packageName in BannedPackages.PACKAGES) {
+            if (!isInstalled(context, packageName)) continue
+            if (!DeviceRestrictions.isPackageSuspended(context, packageName)) {
+                DeviceRestrictions.suspendPackage(context, packageName)
+                showBlockedMessage(context, packageName)
+            }
+        }
+    }
+
+    private fun isInstalled(context: Context, packageName: String): Boolean = try {
+        context.packageManager.getApplicationInfo(packageName, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun checkOne(

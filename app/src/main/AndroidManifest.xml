@@ -46,6 +46,14 @@
         <receiver
             android:name=".AppLimitWatchdogReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".PackageAddedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".AppLimitForegroundService"
             android:exported="false"

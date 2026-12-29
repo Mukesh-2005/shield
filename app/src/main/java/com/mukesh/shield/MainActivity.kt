@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AppLimitsStore.seedDefaultsIfEmpty(this)
         AppLimitsStore.migrateChromeLimitIfNeeded(this)
+        AppLimitsStore.addInstagramLiteLimitIfMissing(this)
         AppScheduleStore.seedDefaultsIfEmpty(this)
         AppScheduleStore.addTelegramScheduleIfMissing(this)
         // No UI toggle for this anymore - applying it here is now the only way it ever turns on.

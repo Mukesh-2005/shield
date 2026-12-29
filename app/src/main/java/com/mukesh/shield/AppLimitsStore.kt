@@ -54,6 +54,16 @@ object AppLimitsStore {
         if (prefs(context).getStringSet(KEY_PACKAGES, emptySet()).isNullOrEmpty()) {
             setLimit(context, "com.instagram.android", 20)
             setLimit(context, "com.android.chrome", 45)
+            setLimit(context, "com.instagram.lite", 20)
+        }
+    }
+
+    /** Adds Instagram Lite's limit if it isn't already configured - a one-time addition, not a
+     * modification, same pattern as AppScheduleStore.addTelegramScheduleIfMissing. Lite is a
+     * separate package from regular Instagram, so its own limit doesn't exist until added here. */
+    fun addInstagramLiteLimitIfMissing(context: Context) {
+        if ("com.instagram.lite" !in getLimits(context)) {
+            setLimit(context, "com.instagram.lite", 20)
         }
     }
 
