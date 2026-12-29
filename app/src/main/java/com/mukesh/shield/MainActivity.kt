@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var resultMessage by mutableStateOf<String?>(null)
     private var isApplying by mutableStateOf(false)
     private var isDeviceOwner by mutableStateOf(false)
+    private var isDnsLocked by mutableStateOf(false)
     private var unknownSourcesBlocked by mutableStateOf(false)
     private var hasUsageAccess by mutableStateOf(false)
     private var hasBatteryExemption by mutableStateOf(false)
@@ -74,6 +75,11 @@ class MainActivity : ComponentActivity() {
         AppLimitsStore.seedDefaultsIfEmpty(this)
         AppLimitsStore.migrateChromeLimitIfNeeded(this)
         AppScheduleStore.seedDefaultsIfEmpty(this)
+        AppScheduleStore.addTelegramScheduleIfMissing(this)
+        // No UI toggle for this anymore - applying it here is now the only way it ever turns on.
+        // Safe to call every launch: addUserRestriction is a no-op once already set.
+        DeviceRestrictions.setUnknownSourcesBlocked(this, true)
+        PrivateDnsManager.lockConfigurationIfReady(this)
         DnsWatchdog.schedule(this)
         AppLimitWatchdog.schedule(this)
         ContextCompat.startForegroundService(this, Intent(this, AppLimitForegroundService::class.java))
@@ -87,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         resultMessage = resultMessage,
                         isApplying = isApplying,
                         isDeviceOwner = isDeviceOwner,
+                        isDnsLocked = isDnsLocked,
                         unknownSourcesBlocked = unknownSourcesBlocked,
                         hasUsageAccess = hasUsageAccess,
                         hasBatteryExemption = hasBatteryExemption,
@@ -96,7 +103,6 @@ class MainActivity : ComponentActivity() {
                         newMinutesText = newMinutesText,
                         limitFormMessage = limitFormMessage,
                         onApply = { applyProtection() },
-                        onToggleUnknownSources = { toggleUnknownSources() },
                         onRequestUsageAccess = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                         onRequestBatteryExemption = { requestBatteryExemption() },
                         onNewPackageTextChange = { newPackageText = it },
@@ -121,6 +127,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshState() {
         dnsState = PrivateDnsManager.readState(this)
         isDeviceOwner = PrivateDnsManager.isDeviceOwner(this)
+        isDnsLocked = PrivateDnsManager.isConfigLocked(this)
         unknownSourcesBlocked = DeviceRestrictions.isUnknownSourcesBlocked(this)
         hasUsageAccess = UsageTracker.hasUsageAccess(this)
         val powerManager = getSystemService(PowerManager::class.java)
@@ -150,11 +157,6 @@ class MainActivity : ComponentActivity() {
             refreshState()
             isApplying = false
         }
-    }
-
-    private fun toggleUnknownSources() {
-        DeviceRestrictions.setUnknownSourcesBlocked(this, !unknownSourcesBlocked)
-        refreshState()
     }
 
     private fun requestBatteryExemption() {
@@ -239,6 +241,7 @@ fun ShieldScreen(
     resultMessage: String?,
     isApplying: Boolean,
     isDeviceOwner: Boolean,
+    isDnsLocked: Boolean,
     unknownSourcesBlocked: Boolean,
     hasUsageAccess: Boolean,
     hasBatteryExemption: Boolean,
@@ -248,7 +251,6 @@ fun ShieldScreen(
     newMinutesText: String,
     limitFormMessage: String?,
     onApply: () -> Unit,
-    onToggleUnknownSources: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onNewPackageTextChange: (String) -> Unit,
@@ -267,7 +269,13 @@ fun ShieldScreen(
 
         SectionCard(title = "Protection") {
             StatusLine("Device Owner", if (isDeviceOwner) "active" else "NOT active", isDeviceOwner)
-            StatusLine("Status", if (state.isEnforced) "ON" else "OFF", state.isEnforced)
+            StatusLine(
+                "Status",
+                if (state.isEnforced) {
+                    if (isDnsLocked) "ON (locked)" else "ON"
+                } else "OFF",
+                state.isEnforced,
+            )
             Text(text = "Mode: ${state.mode ?: "unknown"}", style = MaterialTheme.typography.bodyMedium)
             Text(text = "Host: ${state.specifier ?: "none"}", style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(8.dp))
@@ -285,13 +293,8 @@ fun ShieldScreen(
         SectionCard(title = "Restrictions") {
             StatusLine(
                 "Unknown sources",
-                if (unknownSourcesBlocked) "BLOCKED" else "allowed",
+                if (unknownSourcesBlocked) "BLOCKED (permanent)" else "allowed",
                 isGood = unknownSourcesBlocked,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            BigButton(
-                text = if (unknownSourcesBlocked) "Allow unknown sources" else "Block unknown sources",
-                onClick = onToggleUnknownSources,
             )
         }
 

@@ -60,4 +60,11 @@ object AppScheduleStore {
             setSchedule(context, "com.android.chrome", startHour = 21, endHour = 8)
         }
     }
+
+    /** Adds Telegram's overnight schedule if it isn't already configured - a one-time addition, not a modification. */
+    fun addTelegramScheduleIfMissing(context: Context) {
+        if ("org.telegram.messenger" !in getSchedules(context)) {
+            setSchedule(context, "org.telegram.messenger", startHour = 21, endHour = 7)
+        }
+    }
 }

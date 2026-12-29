@@ -47,10 +47,13 @@ object AppLimitsStore {
             .apply()
     }
 
-    /** Seeds a default limit the first time the app ever runs, so Instagram starts protected immediately. */
+    /** Seeds default limits the first time the app ever runs (including on a fresh install after
+     * a Device Owner reset), so both are protected immediately without relying on a migration
+     * path that only applies to upgrades. */
     fun seedDefaultsIfEmpty(context: Context) {
         if (prefs(context).getStringSet(KEY_PACKAGES, emptySet()).isNullOrEmpty()) {
             setLimit(context, "com.instagram.android", 20)
+            setLimit(context, "com.android.chrome", 45)
         }
     }
 

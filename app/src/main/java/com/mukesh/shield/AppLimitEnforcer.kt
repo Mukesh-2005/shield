@@ -41,6 +41,7 @@ object AppLimitEnforcer {
 
         if (shouldBeSuspended && !isSuspended) {
             DeviceRestrictions.suspendPackage(context, packageName)
+            showBlockedMessage(context, packageName)
         } else if (!shouldBeSuspended && isSuspended) {
             DeviceRestrictions.unsuspendPackage(context, packageName)
         }
@@ -55,21 +56,8 @@ object AppLimitEnforcer {
     }
 
     private fun showWarningNotification(context: Context, packageName: String, minutesLeft: Long) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "App time limits", NotificationManager.IMPORTANCE_DEFAULT)
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-        val appLabel = try {
-            context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (e: PackageManager.NameNotFoundException) {
-            packageName
-        }
+        if (!canNotify(context)) return
+        val appLabel = appLabel(context, packageName)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle("$appLabel: $minutesLeft minute(s) left today")
             .setContentText("It will be blocked until midnight once the limit is reached.")
@@ -77,5 +65,40 @@ object AppLimitEnforcer {
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(packageName.hashCode(), notification)
+    }
+
+    /** Fired once, at the exact moment an app transitions into being blocked - replaces any
+     * stale "X minutes left" warning notification for the same app, since that's now moot. */
+    private fun showBlockedMessage(context: Context, packageName: String) {
+        if (!canNotify(context)) return
+        val appLabel = appLabel(context, packageName)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle("$appLabel is blocked")
+            .setContentText(BlockedMessages.random())
+            .setStyle(NotificationCompat.BigTextStyle())
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(packageName.hashCode(), notification)
+    }
+
+    private fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "App time limits", NotificationManager.IMPORTANCE_DEFAULT)
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        return true
+    }
+
+    private fun appLabel(context: Context, packageName: String): String = try {
+        context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        packageName
     }
 }

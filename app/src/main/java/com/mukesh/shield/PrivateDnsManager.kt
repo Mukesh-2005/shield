@@ -32,6 +32,11 @@ object PrivateDnsManager {
         return dpm.isDeviceOwnerApp(context.packageName)
     }
 
+    fun isConfigLocked(context: Context): Boolean {
+        val userManager = context.getSystemService(UserManager::class.java)
+        return userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+    }
+
     /**
      * Points Private DNS at [TARGET_HOST] via the Device Owner API. This makes a live
      * network connection to check the host actually serves DNS-over-TLS, so it can take
@@ -65,6 +70,19 @@ object PrivateDnsManager {
         val dpm = context.getSystemService(DevicePolicyManager::class.java)
         val admin = ComponentName(context, AdminReceiver::class.java)
         dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+    }
+
+    /**
+     * One-time trigger for [lockConfiguration] - after a week of NextDNS holding up with no
+     * problems, this is the deliberate decision point. Only fires once (tracked in its own
+     * prefs file) and only if DNS is currently enforced, so it can never lock in a broken state.
+     */
+    fun lockConfigurationIfReady(context: Context) {
+        val prefs = context.getSharedPreferences("shield_private_dns_lock", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("locked", false)) return
+        if (!readState(context).isEnforced) return
+        lockConfiguration(context)
+        prefs.edit().putBoolean("locked", true).apply()
     }
 
     /** Re-applies [TARGET_HOST] only if it's not already enforced. Safe to call often - it's a no-op when everything's already fine. */
